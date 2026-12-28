@@ -8,7 +8,7 @@ function go(v){view=v;edit=null;render();scrollTo(0,0)}
 function render(){
 let h='';
 if(view==='home'){
- h=`<h1>Workouts</h1>${D.hist.map((w,i)=>btn('show',`<span>${day(w.start)}</span><b>${kg(total(w))} kg</b>`,'row',i)).join('')||'<p>Noch keine Workouts. Starte unten dein erstes.</p>'}
+ h=`<h1>Workouts</h1>${D.hist.map((w,i)=>btn('show',`<span>${day(w.start)}</span><b>${kg(total(w))} kg</b>`,'row',i)).join('')||'<p>Noch keine Workouts. Starte unten dein erstes.</p>'}${D.hist.length?btn('csv','Als CSV exportieren','wide'):''}
  <footer>${btn(D.cur?'resume':'start',D.cur?'Workout fortsetzen':'Workout starten','main')}</footer>`;
 }else if(view==='pick'){
  const all=[...BASE,...D.own].sort((a,b)=>a.localeCompare(b,'de'));
@@ -26,7 +26,20 @@ if(view==='home'){
 }
 $('main').innerHTML=h;
 }
+function csv(){
+ const z=n=>String(n).replace('.',','),p=n=>String(n).padStart(2,'0');
+ const text=s=>`"${(/^[=+\-@]/.test(s)?"'":'')+s.replace(/"/g,'""')}"`;
+ const rows=['Datum;Uhrzeit;Workout_ID;Übung;Satz;Gewicht_kg;Wiederholungen;Volumen_kg'];
+ for(const w of [...D.hist].reverse()){const t=new Date(w.start);
+  for(const e of w.ex)e.sets.forEach((s,i)=>rows.push([`${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}`,`${p(t.getHours())}:${p(t.getMinutes())}`,w.start,text(e.name),i+1,z(s.kg),s.reps,z(vol([s]))].join(';')))}
+ return '\ufeff'+rows.join('\r\n')+'\r\n';
+}
 const act={
+ async csv(){
+  const f=new File([csv()],'workouts.csv',{type:'text/csv'});
+  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ },
  start(){D.cur={start:Date.now(),ex:[]};commit();go('pick')},
  resume(){go('run')},home(){go('home')},choose(){go('pick')},
  pick(n){name=n;go('sets')},
