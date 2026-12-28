@@ -8,7 +8,7 @@ function go(v){view=v;edit=null;render();scrollTo(0,0)}
 function render(){
 let h='';
 if(view==='home'){
- h=`<h1>Workouts</h1>${D.hist.map((w,i)=>btn('show',`<span>${day(w.start)}</span><b>${kg(total(w))} kg</b>`,'row',i)).join('')||'<p>Noch keine Workouts. Starte unten dein erstes.</p>'}${D.hist.length?btn('csv','Als CSV exportieren','wide'):''}
+ h=`<h1>Workouts</h1>${D.hist.map((w,i)=>btn('show',`<span>${day(w.start)}</span><b>${kg(total(w))} kg</b>`,'row',i)).join('')||'<p>Noch keine Workouts. Starte unten dein erstes.</p>'}${D.hist.length?btn('csv','Als CSV exportieren','wide'):''}${btn('import','CSV importieren','wide')}<input id="file" type="file" accept=".csv,text/csv" hidden><p><small>Version 3</small></p>
  <footer>${btn(D.cur?'resume':'start',D.cur?'Workout fortsetzen':'Workout starten','main')}</footer>`;
 }else if(view==='pick'){
  const all=[...BASE,...D.own].sort((a,b)=>a.localeCompare(b,'de'));
@@ -34,7 +34,32 @@ function csv(){
   for(const e of w.ex)e.sets.forEach((s,i)=>rows.push([`${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}`,`${p(t.getHours())}:${p(t.getMinutes())}`,w.start,text(e.name),i+1,z(s.kg),s.reps,z(vol([s]))].join(';')))}
  return '\ufeff'+rows.join('\r\n')+'\r\n';
 }
+function fields(line){
+ return [...line.matchAll(/("(?:[^"]|"")*"|[^;]*)(;|$)/g)].map(m=>m[1].startsWith('"')?m[1].slice(1,-1).replace(/""/g,'"'):m[1]);
+}
+// prüft erst die ganze Datei, übernimmt nur unbekannte Workouts
+function importCsv(text){
+ const [head,...lines]=text.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim());
+ if(!head||!head.startsWith('Datum;Uhrzeit;Workout_ID;'))throw Error('Das ist keine Export-Datei dieser App.');
+ const found=new Map();
+ lines.forEach((l,i)=>{
+  const c=fields(l),id=+c[2],name=(c[3]||'').replace(/^'(?=[=+\-@])/,''),k=num(c[5]||''),r=+c[6];
+  if(!Number.isInteger(id)||id<1e12||!name||isNaN(k)||!Number.isInteger(r)||r<1)throw Error(`Zeile ${i+2} ist ungültig.`);
+  if(!found.has(id))found.set(id,{start:id,ex:[]});
+  const w=found.get(id);let e=w.ex.find(e=>e.name===name);if(!e)w.ex.push(e={name,sets:[]});
+  e.sets.push({kg:k,reps:r});
+ });
+ const neu=[...found.values()].filter(w=>w.start!==D.cur?.start&&!D.hist.some(h=>h.start===w.start));
+ for(const w of neu)for(const e of w.ex)if(!BASE.includes(e.name)&&!D.own.includes(e.name))D.own.push(e.name);
+ D.hist=[...D.hist,...neu].sort((a,b)=>b.start-a.start);commit();
+ return neu.length;
+}
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='file'||!e.target.files[0])return;
+ try{const n=importCsv(await e.target.files[0].text());render();alert(`${n} Workout(s) importiert.`)}catch(x){alert('Import abgebrochen. '+x.message)}
+});
 const act={
+ import(){$('#file').click()},
  async csv(){
   const f=new File([csv()],'workouts.csv',{type:'text/csv'});
   if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
